@@ -344,7 +344,7 @@ func (g *generator) hangupAll(calls []call) int {
 	for _, queued := range []bool{true, false} {
 		var group []call
 		for _, c := range calls {
-			if c.leg.stream.queue == queued {
+			if c.leg.stream.queue.Load() == queued {
 				group = append(group, c)
 			}
 		}

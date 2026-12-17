@@ -233,7 +233,8 @@ func (e *endpoint) dial(from, user, to string, o dialling) (*leg, error) {
 		return nil, fmt.Errorf("media: %w", err)
 	}
 	s := d.s
-	s.queue, s.silent = o.queued, o.silent
+	s.queue.Store(o.queued)
+	s.silent = o.silent
 	s.weight = max(o.weight, 1)
 	offer, err := d.offer(e.audio, e.ip)
 	if err != nil {

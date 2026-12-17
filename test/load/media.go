@@ -138,9 +138,11 @@ func (m *mediaEngine) pace(p *pacer) {
 
 // stream is one end of one call's audio.
 type stream struct {
-	m     *mediaEngine
-	conn  *net.UDPConn
-	queue bool // a caller in a queue: it hears music, nobody hears it
+	m    *mediaEngine
+	conn *net.UDPConn
+	// queue marks a caller in a queue: it hears music, nobody hears it. It is
+	// atomic because it is set after the goroutine that reads it has started.
+	queue atomic.Bool
 	// silent sends silence: the listeners of a conference. Otherwise weight is
 	// how many ends should hear each packet.
 	silent bool
@@ -224,7 +226,7 @@ func (s *stream) send(buf []byte, w *window) {
 	default:
 		_, err = s.conn.WriteToUDPAddrPort(buf, s.peer)
 	}
-	if err == nil && !s.queue && !s.silent && w != nil && now >= w.from && now < w.to {
+	if err == nil && !s.queue.Load() && !s.silent && w != nil && now >= w.from && now < w.to {
 		w.sent.Add(s.weight)
 	}
 }
@@ -256,7 +258,7 @@ func (s *stream) heard(payload []byte) {
 		return
 	}
 	now := clock()
-	if s.queue {
+	if s.queue.Load() {
 		if now >= w.from && now < w.to {
 			w.queueRx.Add(1)
 		}

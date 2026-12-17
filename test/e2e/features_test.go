@@ -245,10 +245,15 @@ func TestParkRetrieveAndPickup(t *testing.T) {
 		c, code := a.dial("1002")
 		done <- result{c, code}
 	}()
+	// Only this call ringing 1002 counts: "180" alone also matches port
+	// numbers and the events of the parked call.
 	eventually(t, "ringing", func() bool {
 		for _, call := range s.pbx.Calls() {
+			if call.To != "1002" || call.State != "ringing" {
+				continue
+			}
 			for _, e := range call.Events {
-				if strings.Contains(e.Text, "180") {
+				if strings.Contains(e.Text, "1002: 180") {
 					return true
 				}
 			}

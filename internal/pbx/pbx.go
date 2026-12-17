@@ -82,8 +82,7 @@ func newID() string {
 func (p *PBX) Start(ctx context.Context) error {
 	p.ctx = ctx
 	p.loadHistory()
-	sip.SIPDebug = true
-	sip.SIPDebugTracer(p.Trace)
+	p.Trace.Capture()
 
 	var err error
 	if p.ua, err = sipgo.NewUA(sipgo.WithUserAgent(userAgent)); err != nil {
