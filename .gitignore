@@ -1,0 +1,12 @@
+/bin/
+/dist/
+/data/
+engxip.yaml
+*.pem
+*.key
+.env
+*.exe
+*.test
+.claude/settings.local.json
+# Internal notes that are not for publishing.
+/docs/assessment.md

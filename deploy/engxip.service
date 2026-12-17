@@ -1,0 +1,27 @@
+[Unit]
+Description=Engxip
+Documentation=file:/usr/local/share/doc/engxip/getting-started.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=engxip
+Group=engxip
+ExecStart=/usr/local/bin/engxip -config /etc/engxip/engxip.yaml
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+UMask=0077
+StateDirectory=engxip
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

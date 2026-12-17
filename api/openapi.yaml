@@ -1,0 +1,383 @@
+openapi: 3.1.0
+info:
+  title: Engxip API
+  version: 0.1.0
+  description: >
+    Manage the PBX, control calls and watch them. Live events and call audio use
+    WebSockets, described in docs/integration.md.
+  license: { name: Apache-2.0 }
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string } }
+  schemas:
+    Destination:
+      type: string
+      description: "ext:<number>, group:<name>, queue:<name>, ivr:<name>, hours:<name>, conf:<name>, voicemail:<number> or app:<name>"
+      examples: ["ext:1001", "queue:support", "app:assistant"]
+    Extension:
+      type: object
+      required: [number]
+      properties:
+        number: { type: string, pattern: "^[0-9]{2,15}$" }
+        name: { type: string }
+        password: { type: string, minLength: 10, writeOnly: true, description: Required when creating. }
+        voicemail: { type: boolean }
+        allow_outbound: { type: boolean, description: May place calls through trunks. }
+        ring_timeout: { type: integer, default: 25 }
+        dnd: { type: boolean, description: Do not disturb. }
+        record: { type: boolean, description: Record this extension's calls. }
+        forward_external: { type: boolean, description: "Let forwarding send incoming trunk calls to outside numbers. Needs allow_outbound. Costs money if abused." }
+        forward:
+          type: object
+          properties:
+            always: { type: string }
+            busy: { type: string }
+            no_answer: { type: string }
+    Trunk:
+      type: object
+      required: [name, host]
+      properties:
+        name: { type: string }
+        disabled: { type: boolean }
+        host: { type: string }
+        port: { type: integer }
+        record: { type: boolean, description: Record every call on this trunk. }
+        transport: { type: string, enum: [udp, tcp, tls], default: udp }
+        username: { type: string }
+        auth_username: { type: string }
+        password: { type: string, writeOnly: true }
+        register: { type: boolean }
+        register_expiry: { type: integer, default: 300 }
+        outbound_proxy: { type: string, description: "host:port" }
+        from_user: { type: string }
+        from_domain: { type: string }
+        caller_id: { type: string }
+        send_pai: { type: boolean }
+        send_rpid: { type: boolean }
+        headers: { type: object, additionalProperties: { type: string } }
+        allowed_ips: { type: array, items: { type: string }, description: IPs or CIDR ranges calls may come from. }
+        codecs: { type: array, items: { type: string, enum: [PCMU, PCMA] } }
+        srtp: { type: boolean }
+        dtmf: { type: string, enum: [rfc4733, info] }
+        nat: { type: boolean }
+        qualify: { type: boolean }
+        max_channels: { type: integer }
+        inbound_strip_prefix: { type: string }
+        inbound_add_prefix: { type: string }
+    InboundRoute:
+      type: object
+      required: [name, number, destination]
+      properties:
+        name: { type: string }
+        trunk: { type: string, description: 'Empty matches any trunk. "internal" gives extensions a number for the destination.' }
+        number: { type: string, description: "Exact, a prefix ending in *, or *." }
+        destination: { $ref: "#/components/schemas/Destination" }
+    OutboundRoute:
+      type: object
+      required: [name, trunks]
+      properties:
+        name: { type: string }
+        prefix: { type: string }
+        strip: { type: integer }
+        prepend: { type: string }
+        trunks: { type: array, items: { type: string }, description: Tried in order. }
+    Queue:
+      type: object
+      required: [name, number, members]
+      properties:
+        name: { type: string }
+        number: { type: string }
+        members: { type: array, items: { type: string } }
+        strategy: { type: string, enum: [ringall, roundrobin] }
+        ring_timeout: { type: integer, default: 15 }
+        max_wait: { type: integer, default: 120 }
+        fallback: { $ref: "#/components/schemas/Destination" }
+    RingGroup:
+      type: object
+      required: [number, members]
+      properties:
+        name: { type: string }
+        number: { type: string }
+        members: { type: array, items: { type: string } }
+        ring_timeout: { type: integer, default: 30 }
+        fallback: { $ref: "#/components/schemas/Destination" }
+    IVR:
+      type: object
+      properties:
+        name: { type: string }
+        number: { type: string }
+        prompt: { type: string, description: Name of an uploaded prompt. }
+        options: { type: object, additionalProperties: { $ref: "#/components/schemas/Destination" } }
+        direct_dial: { type: boolean }
+        timeout: { type: integer, default: 5 }
+        retries: { type: integer, default: 2 }
+        fallback: { $ref: "#/components/schemas/Destination" }
+    Hours:
+      type: object
+      required: [days, start, end, open, closed]
+      properties:
+        name: { type: string }
+        number: { type: string }
+        timezone: { type: string, description: "IANA name, default UTC" }
+        days: { type: array, items: { type: string, enum: [mon, tue, wed, thu, fri, sat, sun] } }
+        start: { type: string, examples: ["09:00"] }
+        end: { type: string, examples: ["17:00"] }
+        holidays: { type: array, items: { type: string, format: date } }
+        open: { $ref: "#/components/schemas/Destination" }
+        closed: { $ref: "#/components/schemas/Destination" }
+    Conference:
+      type: object
+      required: [number]
+      properties:
+        name: { type: string }
+        number: { type: string }
+        pin: { type: string, pattern: "^[0-9]{4,10}$" }
+        max_members: { type: integer, default: 20 }
+    Blocked:
+      type: object
+      required: [number]
+      properties:
+        name: { type: string }
+        number: { type: string, description: "Exact caller number, or a prefix ending in *" }
+        note: { type: string }
+    Originate:
+      type: object
+      required: [to]
+      properties:
+        to: { type: string, description: Number to call. }
+        from: { type: string, description: Extension rung first when app is empty. }
+        app: { type: string, description: Application that talks to the answered party. }
+
+paths:
+  /api/v1/health:
+    get: { summary: Liveness, security: [], responses: { "200": { description: ok } } }
+  /api/v1/extensions:
+    get: { summary: List extensions, responses: { "200": { description: ok } } }
+    post:
+      summary: Create an extension
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Extension" } } } }
+      responses: { "201": { description: created }, "409": { description: exists } }
+  /api/v1/extensions/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Extension" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/trunks:
+    get: { summary: List trunks, responses: { "200": { description: ok } } }
+    post:
+      summary: Create a trunk
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Trunk" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/trunks/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Trunk" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/inbound-routes:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/InboundRoute" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/inbound-routes/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put: { summary: Create or replace, responses: { "200": { description: ok } } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/outbound-routes:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/OutboundRoute" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/outbound-routes/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put: { summary: Create or replace, responses: { "200": { description: ok } } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/queues:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/queues/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put: { summary: Create or replace, responses: { "200": { description: ok } } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/ring-groups:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/RingGroup" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/ring-groups/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/RingGroup" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/ivrs:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/IVR" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/ivrs/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/IVR" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/hours:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Hours" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/hours/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Hours" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/conferences:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Conference" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/conferences/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Conference" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/blocked:
+    get: { summary: List, responses: { "200": { description: ok } } }
+    post:
+      summary: Create
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Blocked" } } } }
+      responses: { "201": { description: created } }
+  /api/v1/blocked/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get, responses: { "200": { description: ok } } }
+    put:
+      summary: Create or replace
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Blocked" } } } }
+      responses: { "200": { description: ok } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/parking:
+    get: { summary: Occupied parking slots, responses: { "200": { description: ok } } }
+  /api/v1/calls/{id}/recording:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    post: { summary: Start recording a live call, responses: { "204": { description: started } } }
+    delete: { summary: Stop recording, responses: { "204": { description: stopped } } }
+  /api/v1/recordings:
+    get: { summary: "Finished recordings, newest first", responses: { "200": { description: ok } } }
+  /api/v1/recordings/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    delete: { summary: Delete a recording, responses: { "204": { description: deleted } } }
+  /api/v1/recordings/{id}/audio:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: "Download (stereo WAV)", responses: { "200": { description: ok } } }
+  /api/v1/prompts:
+    get: { summary: List uploaded prompts, responses: { "200": { description: ok } } }
+  /api/v1/prompts/{name}:
+    parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: "Upload a prompt (moh is the hold music)"
+      requestBody: { required: true, content: { audio/wav: { schema: { type: string, format: binary } } } }
+      responses: { "204": { description: stored } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/extensions/{id}/greeting:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put:
+      summary: Upload a voicemail greeting
+      requestBody: { required: true, content: { audio/wav: { schema: { type: string, format: binary } } } }
+      responses: { "204": { description: stored } }
+    delete: { summary: Delete, responses: { "204": { description: deleted } } }
+  /api/v1/registrations:
+    get: { summary: Registered devices, responses: { "200": { description: ok } } }
+  /api/v1/status/trunks:
+    get: { summary: "Trunk health, last error and what to check", responses: { "200": { description: ok } } }
+  /api/v1/status/trunks/{name}/trace:
+    get:
+      summary: SIP messages of a trunk
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [text] } }
+      responses: { "200": { description: ok } }
+  /api/v1/sip/messages:
+    get:
+      summary: Search recent SIP messages by IP or content
+      parameters: [{ name: q, in: query, schema: { type: string } }]
+      responses: { "200": { description: ok } }
+  /api/v1/calls:
+    get: { summary: Live calls, responses: { "200": { description: ok } } }
+    post:
+      summary: Place a call
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Originate" } } } }
+      responses: { "202": { description: accepted } }
+  /api/v1/calls/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: "One call with events, media statistics and diagnosis", responses: { "200": { description: ok } } }
+    delete: { summary: Hang up, responses: { "204": { description: done } } }
+  /api/v1/calls/{id}/trace:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Call record plus every SIP message of every leg, responses: { "200": { description: ok } } }
+  /api/v1/calls/{id}/ladder:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Text sequence diagram, responses: { "200": { description: ok } } }
+  /api/v1/history:
+    get: { summary: "Finished calls, newest first", responses: { "200": { description: ok } } }
+  /api/v1/voicemail/{ext}:
+    get:
+      summary: Messages of an extension
+      parameters: [{ name: ext, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: ok } }
+  /api/v1/voicemail/{ext}/{id}/audio:
+    get:
+      summary: Download a message (WAV)
+      parameters:
+        - { name: ext, in: path, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/id" }
+      responses: { "200": { description: ok } }
+  /api/v1/voicemail/{ext}/{id}:
+    delete:
+      summary: Delete a message
+      parameters:
+        - { name: ext, in: path, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/id" }
+      responses: { "204": { description: deleted } }
+  /api/v1/events:
+    get: { summary: "WebSocket: live events", responses: { "101": { description: upgrade } } }
+  /api/v1/calls/{id}/media:
+    get:
+      summary: "WebSocket: two-way audio with a call routed to app:<name>"
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: send_rate, in: query, schema: { type: integer, enum: [8000, 16000, 24000, 48000] } }
+        - { name: recv_rate, in: query, schema: { type: integer, enum: [8000, 16000, 24000, 48000] } }
+      responses: { "101": { description: upgrade } }

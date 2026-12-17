@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engxip</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px system-ui, sans-serif; max-width: 1000px; margin: 0 auto; padding: 16px; }
+  section { border: 1px solid #8884; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  h1 { font-size: 20px; } h2 { font-size: 15px; margin-top: 0; }
+  input, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #8886; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #8883; vertical-align: top; }
+  pre { overflow: auto; max-height: 340px; background: #8881; padding: 8px; border-radius: 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  #pad button { width: 42px; }
+</style>
+<h1>Engxip</h1>
+
+<section>
+  <h2>Web phone</h2>
+  <div class="row">
+    <input id="ext" placeholder="Extension" size="10" autocomplete="username">
+    <input id="pass" type="password" placeholder="SIP password" autocomplete="current-password">
+    <input id="ws" size="26" aria-label="SIP WebSocket address">
+    <button id="register">Register</button>
+    <label><input type="checkbox" id="testtone"> Send test tone instead of microphone</label>
+  </div>
+  <div class="row">
+    <input id="number" placeholder="Number to call" inputmode="tel">
+    <button id="call" disabled>Call</button>
+    <button id="answer" disabled>Answer</button>
+    <button id="hangup" disabled>Hang up</button>
+    <button id="hold" disabled>Hold</button>
+    <button id="transfer" disabled title="Blind transfer to the number above">Transfer</button>
+  </div>
+  <div class="row" id="pad"></div>
+  <div>Status: <strong id="status">not registered</strong></div>
+  <audio id="remote" autoplay></audio>
+</section>
+
+<section>
+  <h2>Console</h2>
+  <div class="row">
+    <input id="key" type="password" placeholder="API key" size="30">
+    <button id="load">Connect</button>
+    <span id="apistate"></span>
+  </div>
+  <h2>Trunks</h2>
+  <table id="trunks"></table>
+  <h2>Calls</h2>
+  <table id="calls"></table>
+  <pre id="detail" hidden></pre>
+</section>
+
+<script type="module" src="app.js"></script>
+</html>

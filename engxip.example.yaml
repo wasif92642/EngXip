@@ -1,0 +1,30 @@
+# Engxip server settings. Every value shown is the default unless noted.
+# Extensions, trunks, queues and routes are managed through the REST API.
+
+sip:
+  udp: 0.0.0.0:5060
+  tcp: 0.0.0.0:5060
+  ws: 0.0.0.0:5066      # unencrypted: keep it to localhost or a trusted network
+  # tls: 0.0.0.0:5061   # off by default; needs cert and key
+  # wss: 0.0.0.0:7443   # off by default; needs cert and key
+  # cert: /etc/engxip/tls/fullchain.pem
+  # key: /etc/engxip/tls/privkey.pem
+  realm: engxip      # changing it invalidates all extension passwords
+  # external_ip: 203.0.113.10   # your public IP when behind NAT
+
+media:
+  port_min: 20000
+  port_max: 30000
+
+api:
+  listen: 127.0.0.1:8080
+  # key: at-least-16-characters   # or ENGXIP_API_KEY; generated if unset
+  # cert: /etc/engxip/tls/fullchain.pem
+  # cert_key: /etc/engxip/tls/privkey.pem
+
+# webhooks:
+#   - url: https://example.com/pbx-events
+#     secret: a-long-random-string
+
+data_dir: data
+app_timeout: 20         # seconds to wait for an application to answer

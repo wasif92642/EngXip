@@ -1,0 +1,10 @@
+# Development settings, used by scripts/dev.sh. Data is thrown away on reboot.
+# SIP uses 5070 so it does not clash with another SIP server on 5060.
+data_dir: /tmp/engxip-dev
+sip:
+  udp: 0.0.0.0:5070
+  tcp: 0.0.0.0:5070
+  ws: 0.0.0.0:5066
+  realm: engxip
+api:
+  listen: 127.0.0.1:8080

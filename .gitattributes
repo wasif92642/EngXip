@@ -1,0 +1,2 @@
+# Scripts and Go sources must keep Unix line endings, also on Windows checkouts.
+* text=auto eol=lf
